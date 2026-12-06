@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kelimeblok prototip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: oyuncu, sıcak, hızlı — bir mobil bulmaca kutusu
+   IDEA: renkli harf taşları dolu bir oyun tahtası
+   PICTURE: tahtanın kendisi; üstte küçük başlık, altta taşlar
+   COLOUR+TYPE: koyu deniz yeşili tahta, mercan/hardal/gök/nane taşlar; Baloo 2 + Nunito
+   LAYOUT: tek sütun, telefon öncelikli, tahta ekranın yarısı */
+:root{color-scheme:light dark;--bg:light-dark(#eaf2ef,#0b1a1c);--ink:light-dark(#10292d,#e6f1ee);--mut:light-dark(#4d6b6f,#9db8b5);--board:#12343b;--cell:#1b4750;--acc:#ff6b5a;--bw:min(92vw,420px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+button{font:700 15px Nunito,sans-serif;min-height:44px;border-radius:12px;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:460px;margin:0 auto;padding:14px 4vw 28px;display:flex;flex-direction:column;align-items:center;gap:12px}
+header{width:var(--bw);display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+h1{font:800 34px/1.05 'Baloo 2',sans-serif;margin:0;letter-spacing:-.5px}
+h1 span{color:var(--acc)}
+.sc{text-align:right;font-size:13px;color:var(--mut)}
+.sc b{display:block;font:800 30px/1 'Baloo 2',sans-serif;color:var(--ink)}
+.modes{width:var(--bw);display:grid;grid-template-columns:1fr 1fr;gap:6px;background:light-dark(#d6e5e0,#163035);padding:4px;border-radius:14px}
+.modes button{background:transparent;color:var(--mut)}
+.modes button.on{background:var(--board);color:#fff}
+.note{font-size:13px;color:var(--mut);margin:0;width:var(--bw)}
+.task{width:var(--bw);display:flex;align-items:center;gap:10px;background:light-dark(#fff,#163035);border:2px dashed var(--acc);border-radius:14px;padding:8px 12px;font-size:14px}
+.task b{font:800 20px/1 'Baloo 2',sans-serif;letter-spacing:2px;color:var(--acc)}
+.task .pts{margin-left:auto;font-weight:700;white-space:nowrap}
+.task.done{border-style:solid;border-color:#2fc39a}.task.done b{color:#2fc39a;text-decoration:line-through}
+</style>
+<div class="wrap">
+<header><h1>Kelime<span>blok</span></h1><div class="sc">Puan<b id="score">0</b>En iyi: <span id="best">0</span></div></header>
+<div class="modes"><button id="mDaily" class="on">Günün oyunu</button><button id="mFree">Serbest</button></div>
+
+<style>
+#board{width:var(--bw);aspect-ratio:1;background:var(--board);border-radius:18px;padding:6px;height:var(--bw);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:3px;overflow:hidden;touch-action:none;box-shadow:0 10px 30px rgba(10,40,45,.35)}
+.c{background:var(--cell);border-radius:7px;display:grid;place-items:center;min-height:0;overflow:hidden;font:800 calc(var(--bw)/16)/1 'Baloo 2',sans-serif;color:#fff}
+.c.f{background:var(--k);box-shadow:inset 0 -4px 0 rgba(0,0,0,.18),inset 0 3px 0 rgba(255,255,255,.25)}
+.c.pv{background:rgba(255,255,255,.28)}
+.c.pop{animation:pop .32s ease-in forwards}
+@keyframes pop{40%{transform:scale(1.18);filter:brightness(1.5)}100%{transform:scale(0);opacity:0}}
+.toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.8);background:#fff;color:#12343b;font:800 24px 'Baloo 2',sans-serif;padding:8px 18px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:.25s;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,-60%) scale(1)}
+.toast small{display:block;font:700 14px Nunito,sans-serif;color:var(--acc)}
+</style>
+<div class="task" id="task"><span>🎯 Günün görevi:</span><b id="taskW"></b><span class="pts" id="taskP">+200</span></div>
+<div id="board" aria-label="Oyun tahtası"></div>
+
+<style>
+#tray{width:var(--bw);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-height:110px;touch-action:none}
+.pc{display:grid;place-items:center;min-height:110px;border-radius:14px;background:light-dark(#d6e5e0,#163035);cursor:grab}
+.pc.lift{opacity:.25}.pc.no{opacity:.35}
+.pz{position:relative}
+.t{position:absolute;display:grid;place-items:center;background:var(--k);color:#fff;border-radius:22%;font-family:'Baloo 2',sans-serif;font-weight:800;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 2px 0 rgba(255,255,255,.25);outline:1.5px solid rgba(0,0,0,.08)}
+#ghost{position:fixed;left:0;top:0;pointer-events:none;display:none;z-index:9;filter:drop-shadow(0 8px 14px rgba(0,0,0,.35))}
+</style>
+<div id="tray"></div>
+<div id="ghost"></div>
+
+<style>
+.found{width:var(--bw)}
+.found h2{font:800 18px 'Baloo 2',sans-serif;margin:4px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:light-dark(#fff,#163035);border-radius:10px;padding:4px 10px;font-weight:700;font-size:14px}
+.chip i{font-style:normal;color:var(--acc);margin-left:4px}
+.empty{color:var(--mut);font-size:14px}
+</style>
+<section class="found"><h2>Bulunan kelimeler</h2><div class="chips" id="chips"><span class="empty">Taşları sürükle, yan yana ya da alt alta en az 3 harfli kelime kur.</span></div></section>
+<p class="note">Kurallar: Satırda soldan sağa ya da sütunda yukarıdan aşağı geçerli bir kelime oluşunca o taşlar patlar. Uzun kelime daha çok puan getirir. Kelime oluşmadan dolan satır patlamaz, yani tahtayı kelimelerle temizlemen gerekir. Yan yana eklenince iç içe iki kelime oluşursa (İKİN: İKİ + KİN) ikisi de sayılır ve +100 çift kelime bonusu gelir. ★ her harfin yerine geçer. Gri taşlar oyunun başında tahtada hazır gelir, onları da kelimelerinde kullanabilirsin. Alttaki taşa dokununca döner, kullandığın taşın yerine hemen yenisi gelir. Prototip: deneme sözlüğünde yaklaşık 400 yaygın kelime var.</p>
+</div>
+
+<style>
+#over{position:fixed;inset:0;background:rgba(6,20,22,.72);display:none;place-items:center;padding:20px;z-index:10}
+#over.show{display:grid}
+.card{background:var(--bg);color:var(--ink);border-radius:20px;padding:24px;width:min(360px,100%);text-align:center}
+.card h2{font:800 30px/1.1 'Baloo 2',sans-serif;margin:0 0 6px}
+.big{font:800 48px/1 'Baloo 2',sans-serif;color:var(--acc);margin:6px 0}
+.card p{margin:4px 0;color:var(--mut)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.pri{background:var(--acc);color:#fff}.sec{background:var(--board);color:#fff}
+</style>
+<div id="over"><div class="card"><h2>Oyun bitti</h2><div class="big" id="oScore">0</div><p id="oInfo"></p><div class="row"><button class="sec" id="share">Sonucu kopyala</button><button class="pri" id="again">Yeniden oyna</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const RAW=`ada ağa ağı bir iki beş altı yedi sekiz dokuz akı alo ama ana anı ant ara arı ası aşı aşk ata ava ayı bal bar baş bel ben bey bez bin bit biz boy boş buz can cam cep cin çam çan çay çek çit dağ dal dam dar dev dil din dip diş diz dün dut düz eda ela ele eli eve evi fal fan fen fil gaz göl göz gün güz hak hal han hap has hat hız ilk ima iri işe iyi kal kan kap kar kas kat kaz kek kel kil kim kin kir koç kol kor koy köy kum kuş kül kır kız laf lav lig lir mal mat may mil mor mum muz nal nar naz nem not oda ova oya pak pas pay pil pul raf ray rol ruh saç sağ sal san sap sar saz sel sen ses sır sis siz son sos süt şal şan şey şık şiş tak tam tan tas tat tay tek tel ten ter tez tok ton top toz tuz tül üye var yağ yak yan yar yas yaş yat yay yaz yel yem yen yer yıl yol yön yük yün yüz zam zar zil zor
+acil adam adım ağaç ağız aile akıl akım alan alet alın anne arka arsa asil atak ateş avcı ayak ayar ayna ayva baba bacı bale bant bina boya boru buğu cami ceza çare çatı çene çini dana dans dede defa deli dere deri dize dişi dolu dost dört ekim ekin ekip elek elma emek emir erik eser eski eşek etek evet fare fark gece gemi genç gezi gibi halı hala hane hava hece ilaç ilan inek inci ipek isim izin kafa kale kalp kapı kara kare kasa kedi kent kira koku kova kral kule kurs kuzu lale lira lise mama masa mavi maya mera mide mola nane nine oğul okul olay onay orak orta oyun ölçü ömür önem örtü özel para park pide pire renk rüya saat sarı sayı sene sıra soba soru şaka şans şiir tane taze tava tepe tere uçak ucuz uyku uzak uzun ünlü üzüm vali vazo yaka yara yarı yazı yeni yine
+aslan bakır bebek ekmek gölge akşam beyin cadde deniz fırın garip hamam kalem kanal kanat kapak kalın kömür lider limon makas merak nokta orman radyo salon sınav tarak temel vapur yatak yelek balık barış başak beden bilet bulut çadır çanta çiçek çorba duman dünya gelin giriş güneş haber hamur hasta hedef kaşık kemik kitap lamba meyve mısır nehir pasta polis resim sabah sanat saray sepet sevgi simit sınıf şapka şeker şehir tabak tahta tarla tavuk tilki tuzak vatan yaşam yemek yolcu zaman zemin kirpi liman beyaz siyah yeşil pembe elmas kadın insan dalga martı masal lokum börek kebap ayran kahve sokak kartal kumsal minare bayram iskele koltuk mutfak terlik yaprak mektup toprak yıldız zeytin gözlük tuzluk anahtar kelebek karınca baklava turuncu kalemlik kitaplık gözlükçü`;
+const DICT=new Set(),BYLEN={};
+RAW.split(/\s+/).forEach(w=>{if(!w)return;const u=w.toLocaleUpperCase('tr-TR');if(u.length<3||u.length>8)return;DICT.add(u);(BYLEN[u.length]=BYLEN[u.length]||[]).push(u)});
+
+const FREQ={A:119,E:89,'İ':86,N:72,R:69,L:59,I:51,K:47,D:46,M:37,Y:33,U:32,T:30,S:30,B:28,O:25,'Ü':19,'Ş':18,Z:15,G:13,'Ç':12,H:11,'Ğ':6,V:10,C:10,'Ö':8,P:8,F:5};
+const VOW=new Set(['A','E','I','İ','O','Ö','U','Ü']);
+const HECE=['KA','LE','Mİ','NE','DE','SA','RA','TA','AL','AR','AN','EL','ER','EN','KE','Lİ','Kİ','YA','MA','BA','DA','Gİ','Sİ','Rİ','LA','NA','ON','OL','OR','UN','İN','AK','EK','TE','BE','YE','KO','TO','SU','KU','DU','İL','AY','EV','OK','Çİ','ŞE','ZA'];
+const COLS=['#ff6b5a','#f4b62a','#3aa0ff','#2fc39a','#ff6fae','#ff8a3d'];
+const SHAPES=[[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],[[0,0],[1,0],[1,1]],[[0,0],[0,1],[1,0]],[[0,1],[1,0],[1,1]],[[0,0],[0,1],[1,1]],[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[0,3]]];
+const SW=[3,4,4,3,3,2,2,2,2,1,1];
+
+const $=id=>document.getElementById(id);
+const boardEl=$('board'),trayEl=$('tray'),ghost=$('ghost'),toastEl=$('toast');
+let rnd=Math.random,grid,tray,score,found,mode='daily',over,drag=null,busy=false;
+
+function seeded(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function dayKey(){const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()}
+function wpick(keys,ws){let tot=ws.reduce((a,b)=>a+b,0),x=rnd()*tot;for(let i=0;i<keys.length;i++){x-=ws[i];if(x<0)return keys[i]}return keys[keys.length-1]}
+const LK=Object.keys(FREQ),LW=Object.values(FREQ);
+let task='',taskDone=false;
+function pickTask(){const r=seeded(dayKey()*31+7),pool=[...BYLEN[4],...BYLEN[5]];return pool[Math.floor(r()*pool.length)]}
+function letter(vowel){
+  if(task&&rnd()<0.12){const cs=[...task].filter(c=>!vowel||VOW.has(c));if(cs.length)return cs[Math.floor(rnd()*cs.length)]}
+  let ch;do{ch=wpick(LK,LW)}while(vowel&&!VOW.has(ch));return ch}
+function renderTask(){$('taskW').textContent=task;$('task').classList.toggle('done',taskDone);$('taskP').textContent=taskDone?'Tamam ✓ +200':'+200'}
+
+const ALLW=[...DICT].filter(w=>w.length<=6);
+function helpPiece(){
+  const cands=[];let tot=0;
+  for(let i=0;i<8;i++)for(const ori of['h','v']){
+    const line=[...Array(8)].map((_,j)=>ori==='h'?grid[i][j]:grid[j][i]);
+    for(const w of ALLW){
+      const L=w.length;
+      for(let s=0;s+L<=8;s++){
+        const gaps=[];let ok=true;
+        for(let t=0;t<L;t++){const g=line[s+t];if(g){if(g.ch!==w[t]&&g.ch!=='★'){ok=false;break}}else gaps.push(t)}
+        if(!ok||!gaps.length||gaps.length>3||gaps.length===L)continue;
+        if(gaps[gaps.length-1]-gaps[0]!==gaps.length-1)continue;
+        const wt=(L-gaps.length)+(w===task&&!taskDone?8:0);
+        cands.push({w,gaps,ori,wt});tot+=wt;
+      }
+    }
+  }
+  if(!cands.length)return null;
+  let x=rnd()*tot,c=cands[cands.length-1];
+  for(const k of cands){x-=k.wt;if(x<0){c=k;break}}
+  const n=c.gaps.length,sh=c.gaps.map((_,i)=>c.ori==='h'?[0,i]:[i,0]);
+  return{sh,ch:c.gaps.map(t=>c.w[t]),k:Math.floor(rnd()*COLS.length),h:c.ori==='h'?1:n,w:c.ori==='h'?n:1};
+}
+function makePiece(){
+  if(grid&&rnd()<0.55){const hp=helpPiece();if(hp)return hp}
+  const sh=wpick(SHAPES,SW),k=Math.floor(rnd()*COLS.length);
+  let ch;
+  if(sh.length===1)ch=[rnd()<0.06?'★':letter(false)];
+  else if(sh.length===2&&rnd()<0.65){const h=HECE[Math.floor(rnd()*HECE.length)];ch=[...h]}
+  else{ch=sh.map(()=>letter(false));if(!ch.some(c=>VOW.has(c)))ch[Math.floor(rnd()*ch.length)]=letter(true)}
+  return{sh,ch,k,h:Math.max(...sh.map(p=>p[0]))+1,w:Math.max(...sh.map(p=>p[1]))+1};
+}
+
+function canPlace(p,r,c){return p.sh.every(([dr,dc])=>{const R=r+dr,C=c+dc;return R>=0&&R<8&&C>=0&&C<8&&!grid[R][C]})}
+function fitsAnywhere(p){for(let k=0;k<4;k++){for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(canPlace(p,r,c))return true;p=rotate(p)}return false}
+
+function matchWord(arr){
+  const s=arr.join('');
+  if(!s.includes('★'))return DICT.has(s)?s:null;
+  const L=arr.length;for(const w of BYLEN[L]||[]){if([...w].every((ch,i)=>arr[i]==='★'||arr[i]===ch))return w}
+  return null;
+}
+
+function findClears(){
+  const cells=new Set(),words=[];let lines=0,overlaps=0;
+  const lineList=[];
+  for(let i=0;i<8;i++){lineList.push([...Array(8)].map((_,j)=>[i,j]));lineList.push([...Array(8)].map((_,j)=>[j,i]))}
+  for(const line of lineList){
+    let run=[];
+    const flush=()=>{
+      if(run.length>=3){
+        const all=[];
+        for(let L=3;L<=run.length;L++)for(let s=0;s+L<=run.length;s++){
+          const w=matchWord(run.slice(s,s+L).map(([r,c])=>grid[r][c].ch));
+          if(w)all.push({s,e:s+L,w});
+        }
+        const keep=all.filter(a=>!all.some(b=>b!==a&&b.s<=a.s&&a.e<=b.e&&(b.e-b.s)>(a.e-a.s)));
+        keep.forEach(k=>{for(let i=k.s;i<k.e;i++)cells.add(run[i].join());words.push(k.w)});
+        for(let x=0;x<keep.length;x++)for(let y=x+1;y<keep.length;y++)if(keep[x].s<keep[y].e&&keep[y].s<keep[x].e)overlaps++;
+      }
+      run=[];
+    };
+    for(const rc of line){if(grid[rc[0]][rc[1]])run.push(rc);else flush()}
+    flush();
+  }
+  return{cells,words,lines,overlaps};
+}
+
+function pieceHTML(p,cs){
+  return`<div class="pz" style="width:${p.w*cs}px;height:${p.h*cs}px">`+p.sh.map(([r,c],i)=>`<b class="t" style="left:${c*cs+1}px;top:${r*cs+1}px;width:${cs-2}px;height:${cs-2}px;--k:${COLS[p.k]};font-size:${cs*.52}px">${p.ch[i]}</b>`).join('')+`</div>`;
+}
+
+function render(pv){
+  const pvSet=new Set(pv||[]);
+  let h='';
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const g=grid[r][c],k=r+','+c;
+    h+=g?`<div class="c f" data-k="${k}" style="--k:${g.k<0?'#7a9e9a':COLS[g.k]}">${g.ch}</div>`:`<div class="c${pvSet.has(k)?' pv':''}" data-k="${k}"></div>`;
+  }
+  boardEl.innerHTML=h;
+  const cs=Math.min(28,boardEl.clientWidth/8*.55);
+  trayEl.innerHTML=tray.map((p,i)=>`<div class="pc${p&&!fitsAnywhere(p)?' no':''}" data-i="${i}">${p?pieceHTML(p,cs):''}</div>`).join('');
+  $('score').textContent=score.toLocaleString('tr-TR');
+  $('best').textContent=getBest().toLocaleString('tr-TR');
+  const ch=$('chips');
+  if(found.length){ch.innerHTML='';found.slice(-14).reverse().forEach(f=>{const s=document.createElement('span');s.className='chip';s.textContent=f.w;const i=document.createElement('i');i.textContent='+'+f.p;s.appendChild(i);ch.appendChild(s)})}
+}
+
+function bestKey(){return'kb-best-'+(mode==='daily'?dayKey():'free')}
+function getBest(){try{return+(localStorage.getItem(bestKey())||0)}catch(e){return 0}}
+function setBest(v){try{if(v>getBest())localStorage.setItem(bestKey(),v)}catch(e){}}
+
+function toast(main,sub){toastEl.innerHTML='';toastEl.append(main);if(sub){const s=document.createElement('small');s.textContent=sub;toastEl.appendChild(s)}toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('show'),1100)}
+
+function place(i,r,c){
+  const p=tray[i];
+  p.sh.forEach(([dr,dc],j)=>grid[r+dr][c+dc]={ch:p.ch[j],k:p.k});
+  score+=p.sh.length;tray[i]=null;
+  const res=findClears();
+  if(res.cells.size){
+    const combo=res.words.length;
+    let gain=0;
+    res.words.forEach(w=>{const pts=w.length*w.length*10*Math.max(1,combo);gain+=pts;found.push({w,p:pts})});
+    let taskHit=false;
+    if(!taskDone&&res.words.some(w=>w.includes(task))){taskDone=true;taskHit=true;gain+=200;renderTask()}
+    gain+=res.lines*40+res.overlaps*100;score+=gain;
+    render();
+    res.cells.forEach(k=>{const el=boardEl.querySelector(`[data-k="${k.replace(',', ',')}"]`);if(el)el.classList.add('pop')});
+    toast(res.words.length?res.words.join(' · '):'Satır doldu!',(res.overlaps?'🔗 Çift kelime +'+res.overlaps*100+' · ':'')+(taskHit?'🎯 Görev tamam! · ':'')+(combo>1?combo+'x kombo · ':'')+'+'+gain);
+    busy=true;
+    setTimeout(()=>{res.cells.forEach(k=>{const[a,b]=k.split(',');grid[a][b]=null});busy=false;after()},330);
+  }else after();
+}
+function after(){
+  tray=tray.map(t=>t||makePiece());
+  render();
+  if(!tray.some(p=>p&&fitsAnywhere(p)))endGame();
+}
+function endGame(){
+  over=true;setBest(score);$('best').textContent=getBest().toLocaleString('tr-TR');
+  $('oScore').textContent=score.toLocaleString('tr-TR');
+  const longest=found.reduce((a,f)=>f.w.length>a.length?f.w:a,'');
+  $('oInfo').textContent=`${found.length} kelime`+(longest?` · En uzun: ${longest}`:'')+(taskDone?' · 🎯 Görev tamam':' · 🎯 Görev yapılamadı');
+  $('over').classList.add('show');
+}
+function prefill(){
+  for(let tries=0;tries<50;tries++){
+    grid=[...Array(8)].map(()=>Array(8).fill(null));
+    let n=0;
+    while(n<12){
+      const r=Math.floor(rnd()*8),c=Math.floor(rnd()*8);
+      if(grid[r][c])continue;
+      grid[r][c]={ch:letter(rnd()<0.45),k:-1};n++;
+    }
+    if(!findClears().cells.size)return;
+  }
+}
+function newGame(){
+  task=pickTask();taskDone=false;renderTask();
+  rnd=mode==='daily'?seeded(dayKey()):Math.random;
+  grid=[...Array(8)].map(()=>Array(8).fill(null));score=0;found=[];over=false;busy=false;
+  prefill();
+  tray=[makePiece(),makePiece(),makePiece()];
+  $('over').classList.remove('show');
+  $('chips').innerHTML='<span class="empty">Taşları sürükle, yan yana ya da alt alta en az 3 harfli kelime kur.</span>';
+  render();
+}
+
+function previewCells(p,r,c){return p.sh.map(([dr,dc])=>(r+dr)+','+(c+dc))}
+function moveGhost(e){
+  const{p,cs}=drag,w=p.w*cs,h=p.h*cs;
+  const x=e.clientX-w/2,y=e.clientY-h-(e.pointerType==='mouse'?cs*.2:cs*1.1);
+  ghost.style.transform=`translate(${x}px,${y}px)`;
+  const b=boardEl.getBoundingClientRect(),pad=6,step=(b.width-pad*2)/8;
+  const c=Math.round((x-b.left-pad)/step),r=Math.round((y-b.top-pad)/step);
+  if(canPlace(p,r,c)){if(drag.r!==r||drag.c!==c){drag.r=r;drag.c=c;paintPv(previewCells(p,r,c))}}
+  else if(drag.r!==-1){drag.r=-1;paintPv([])}
+}
+function paintPv(list){const s=new Set(list);boardEl.querySelectorAll('.c').forEach(el=>{if(!el.classList.contains('f'))el.classList.toggle('pv',s.has(el.dataset.k))})}
+
+function rotate(p){
+  const sh=p.sh.map(([r,c])=>[c,p.h-1-r]);
+  return{...p,sh,h:p.w,w:p.h};
+}
+let pend=null;
+trayEl.addEventListener('pointerdown',e=>{
+  const el=e.target.closest('.pc');if(!el||over||busy)return;
+  const i=+el.dataset.i;if(!tray[i])return;
+  e.preventDefault();
+  pend={i,el,x:e.clientX,y:e.clientY};
+});
+function startDrag(e){
+  const{i,el}=pend;pend=null;const p=tray[i];
+  const b=boardEl.getBoundingClientRect(),cs=(b.width-12)/8;
+  ghost.innerHTML=pieceHTML(p,cs);ghost.style.display='block';
+  drag={i,p,cs,r:-1,c:-1};el.classList.add('lift');moveGhost(e);
+}
+window.addEventListener('pointermove',e=>{
+  if(pend&&Math.hypot(e.clientX-pend.x,e.clientY-pend.y)>8)startDrag(e);
+  if(drag){e.preventDefault();moveGhost(e)}
+},{passive:false});
+function endDrag(ok){if(!drag)return;const d=drag;drag=null;ghost.style.display='none';if(ok&&d.r>=0)place(d.i,d.r,d.c);else render()}
+window.addEventListener('pointerup',()=>{
+  if(pend){const i=pend.i;pend=null;tray[i]=rotate(tray[i]);render();return}
+  endDrag(true);
+});
+window.addEventListener('pointercancel',()=>{pend=null;endDrag(false)});
+
+function setMode(m){mode=m;$('mDaily').classList.toggle('on',m==='daily');$('mFree').classList.toggle('on',m==='free');newGame()}
+$('mDaily').onclick=()=>setMode('daily');
+$('mFree').onclick=()=>setMode('free');
+$('again').onclick=newGame;
+$('share').onclick=async()=>{
+  const longest=found.reduce((a,f)=>f.w.length>a.length?f.w:a,'');
+  const date=new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long'});
+  const txt=`Kelimeblok ${mode==='daily'?'· '+date:'· Serbest'}\n🏆 ${score.toLocaleString('tr-TR')} puan\n🔤 ${found.length} kelime${longest?'\n📚 En uzun: '+longest:''}\n🎯 Günün görevi: ${taskDone?'✓':'✗'}`;
+  try{await navigator.clipboard.writeText(txt);$('share').textContent='Kopyalandı ✓'}catch(e){$('share').textContent='Kopyalanamadı'}
+  setTimeout(()=>$('share').textContent='Sonucu kopyala',1500);
+};
+window.addEventListener('resize',()=>{if(!drag)render()});
+newGame();
+}
+</script>
+</body>
+</html>
